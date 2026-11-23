@@ -3,11 +3,10 @@
 // license that can be found in the LICENSE file.
 
 //go:build notrace
-// +build notrace
 
 package internal
 
-var TraceStack = false
+func EnableStackTrace()  {}
+func DisableStackTrace() {}
 
-func EnableTraceStack()  {}
-func DisableTraceStack() {}
+func StackTraceEnabled() bool { return false }
