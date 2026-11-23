@@ -8,20 +8,37 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/go-pogo/errors/internal"
+	"github.com/go-pogo/errors/stacktrace"
 	"golang.org/x/xerrors"
 )
 
-// MultiError is an error which unwraps into multiple underlying errors.
-type MultiError interface {
+const ErrMultipleErrors Msg = "multiple errors occurred"
+
+// MultiWrapper provides context around multiple other errors. These can be
+// retrieved using [UnwrapMulti].
+type MultiWrapper interface {
 	error
+	// Unwrap returns the next errors in the branching error chain.
+	// If there are no next errors, Unwrap returns nil.
 	Unwrap() []error
 }
 
-// Filter returns a slice of errors without nil values in between them. It
+// UnwrapMulti is the [Unwrap] version for errors which implement
+// [MultiWrapper]. It returns the result of calling the Unwrap method on err,
+// if err's type contains an Unwrap method in the form of "Unwrap() []error".
+// Otherwise, UnwrapMulti returns nil.
+func UnwrapMulti(err error) []error {
+	//goland:noinspection GoTypeAssertionOnErrors
+	if m, ok := err.(MultiWrapper); ok {
+		return m.Unwrap()
+	}
+	return nil
+}
+
+// Clean returns a slice of errors without nil values in between them. It
 // returns the slice with the length of the amount of non-nil errors but keeps
 // its original capacity.
-func Filter(errors []error) []error {
+func Clean(errors []error) []error {
 	n := 0
 	for i, err := range errors {
 		if err == nil {
@@ -36,7 +53,7 @@ func Filter(errors []error) []error {
 	return errors[:n]
 }
 
-// Join returns a [MultiError] when more than one non-nil errors are provided.
+// Join returns a [MultiWrapper] when more than one non-nil errors are provided.
 // It returns a single error when only one error is passed, and nil if no
 // non-nil errors are provided.
 func Join(errs ...error) error {
@@ -44,7 +61,7 @@ func Join(errs ...error) error {
 		return nil
 	}
 
-	errs = Filter(errs)
+	errs = Clean(errs)
 	switch len(errs) {
 	case 0:
 		return nil
@@ -52,10 +69,10 @@ func Join(errs ...error) error {
 		return errs[0]
 	}
 
-	return newMultiErr(errs, 2)
+	return newMultiError(ErrMultipleErrors, errs, 2)
 }
 
-// Append creates a [MultiError] from two non-nil errors. If left is already a
+// Append creates a [MultiWrapper] from two non-nil errors. If left is already a
 // multi error created via this package, the other error is appended to it.
 // If either of the errors is nil, the other error is returned.
 func Append(left, right error) error {
@@ -67,11 +84,12 @@ func Append(left, right error) error {
 	}
 
 	//goland:noinspection GoTypeAssertionOnErrors
-	if m, ok := left.(*multiErr); ok {
+	if m, ok := left.(*MultiError); ok {
 		m.append(right)
 		return m
 	}
-	return newMultiErr([]error{left, right}, 1)
+
+	return newMultiError(ErrMultipleErrors, []error{left, right}, 1)
 }
 
 const (
@@ -92,12 +110,11 @@ func AppendInto(dest *error, errs ...error) (errored bool) {
 		panic(panicAppendIntoNilPtr)
 	}
 
-	var multi *multiErr
+	var multi *MultiError
 	for _, err := range errs {
 		if err == nil {
 			continue
 		}
-
 		if multi != nil {
 			multi.append(err)
 			continue
@@ -106,11 +123,11 @@ func AppendInto(dest *error, errs ...error) (errored bool) {
 		//goland:noinspection GoTypeAssertionOnErrors
 		if *dest == nil {
 			*dest = err
-		} else if m, ok := (*dest).(*multiErr); ok {
+		} else if m, ok := (*dest).(*MultiError); ok {
 			multi = m
 			multi.append(err)
 		} else {
-			multi = newMultiErr([]error{*dest, err}, 1)
+			multi = newMultiError(ErrMultipleErrors, []error{*dest, err}, 2)
 			*dest = multi
 		}
 	}
@@ -129,84 +146,170 @@ func AppendFunc(dest *error, fn func() error) {
 	AppendInto(dest, fn())
 }
 
-// multiErr is an error which unwraps into multiple underlying errors.
-type multiErr struct {
-	stack *StackTrace
-	msg   string
+var (
+	_ MultiWrapper   = (*MultiError)(nil)
+	_ StackTracer    = (*MultiError)(nil)
+	_ Formatter      = (*MultiError)(nil)
+	_ fmt.Formatter  = (*MultiError)(nil)
+	_ fmt.GoStringer = (*MultiError)(nil)
+
+	_ MultiWrapper   = (*multiError)(nil)
+	_ StackTracer    = (*multiError)(nil)
+	_ Formatter      = (*multiError)(nil)
+	_ fmt.Formatter  = (*multiError)(nil)
+	_ fmt.GoStringer = (*multiError)(nil)
+)
+
+// MultiError is an error which unwraps into multiple underlying errors.
+type MultiError struct {
+	Msg
 	errs  []error
+	stack *stacktrace.StackTrace
 }
 
-func newMultiErr(errs []error, skipFrames uint) *multiErr {
-	m := &multiErr{errs: errs}
-	if !internal.TraceStack {
-		return m
-	}
-
-	m.stack = newStackTrace(skipFrames + 1)
-	skip := m.stack.Len()
-	for _, err := range m.errs {
-		skipStackTrace(err, skip)
-	}
-	return m
+func NewMultiError(msg Msg, errs []error) *MultiError {
+	return newMultiError(msg, errs, 1)
 }
 
-func (m *multiErr) append(err error) {
-	if internal.TraceStack {
-		skipStackTrace(err, m.stack.Len())
+func newMultiError(msg Msg, errs []error, skip uint) *MultiError {
+	me := &MultiError{
+		Msg:  msg,
+		errs: errs,
+	}
+	if stacktrace.Enabled() {
+		me.stack = stacktrace.Callers(skip + 1)
+		skipFrames(me.stack.Len(), errs...)
+	}
+	return me
+}
+
+func (m *MultiError) Append(err error) {
+	if err != nil {
+		m.append(err)
+	}
+}
+
+func (m *MultiError) append(err error) {
+	if skip := m.stack.Len(); skip > 0 {
+		stacktrace.Get(err).Skip(skip)
 	}
 	m.errs = append(m.errs, err)
 }
 
-func (m *multiErr) StackTrace() *StackTrace { return m.stack }
+func (m *MultiError) WithMessage(msg Msg) { m.Msg = msg }
 
-// Unwrap returns the errors within the [multiErr].
-func (m *multiErr) Unwrap() []error { return m.errs }
+func (m *MultiError) msg() Msg {
+	if m.Msg == "" {
+		return ErrMultipleErrors
+	}
+	return m.Msg
+}
 
-// Errors returns the errors within the multi error.
-//
-// Deprecated: Use [Unwrap] instead.
-func (m *multiErr) Errors() []error { return m.errs }
+func (m *MultiError) Unwrap() []error { return m.errs }
+
+func (m *MultiError) Error() string {
+	if len(m.errs) == 1 {
+		//goland:noinspection GoDirectComparisonOfErrors
+		if m.Msg == "" || m.Msg == ErrMultipleErrors {
+			return m.errs[0].Error()
+		}
+
+		var b strings.Builder
+		_, _ = b.WriteString(m.msg().String())
+		_, _ = b.WriteString(": ")
+		_, _ = b.WriteString(m.errs[0].Error())
+		return b.String()
+	}
+
+	return fmt.Sprintf("%v", m)
+}
+
+type multiError struct {
+	MultiWrapper
+	stack *stacktrace.StackTrace
+}
+
+func (m *multiError) Is(target error) bool { return errIs(m.MultiWrapper, target) }
+
+func (m *multiError) As(target any) bool { return errAs(m.MultiWrapper, target) }
+
+func (m *MultiError) StackTrace() *stacktrace.StackTrace { return m.stack }
+
+func (m *multiError) StackTrace() *stacktrace.StackTrace { return m.stack }
 
 // Format uses [xerrors.FormatError] to call the [FormatError] method of the
-// error with a [Printer] configured according to s and v, and writes the
-// result to s.
-func (m *multiErr) Format(s fmt.State, v rune) { xerrors.FormatError(m, s, v) }
+// error with a [Printer] configured according to f and verb, and writes the
+// result to f.
+func (m *MultiError) Format(s fmt.State, verb rune) {
+	xerrors.FormatError(m, s, verb)
+}
+
+func (m *multiError) Format(s fmt.State, verb rune) {
+	xerrors.FormatError(m, s, verb)
+}
 
 // FormatError prints a summary of the encountered errors to p.
-func (m *multiErr) FormatError(p Printer) error {
-	p.Print(m.Error())
-	if !p.Detail() {
-		return nil
-	}
-
-	m.stack.Format(p)
-	p.Print("\n")
-
-	l := len(m.errs)
-	for i, err := range m.errs {
-		p.Printf("[%d/%d] %+v\n", i+1, l, err)
-		//goland:noinspection GoTypeAssertionOnErrors
-		if _, ok := err.(StackTracer); ok {
-			p.Print("\n")
-		}
-	}
+func (m *MultiError) FormatError(p Printer) error {
+	printMultiError(p, m.msg().String(), m.stack, m.errs)
 	return nil
 }
 
-func (m *multiErr) Error() string {
-	if m.msg != "" {
-		return m.msg
+func (m *multiError) FormatError(p Printer) error {
+	printMultiError(p, m.Error(), m.stack, m.Unwrap())
+	return nil
+}
+
+func (m *MultiError) GoString() string {
+	var b strings.Builder
+	_, _ = b.WriteString("errors.MultiError{")
+
+	//goland:noinspection GoDirectComparisonOfErrors
+	if m.Msg != "" && m.Msg != ErrMultipleErrors {
+		_, _ = b.WriteString("Msg: ")
+		_, _ = b.WriteString(m.Msg.GoString())
+		_, _ = b.WriteString(", errs: ")
 	}
 
-	var buf strings.Builder
-	buf.WriteString("multiple errors occurred:")
-
-	l := len(m.errs)
-	for i, e := range m.errs {
-		_, _ = fmt.Fprintf(&buf, "\n[%d/%d] %s", i+1, l, e.Error())
-		if i < l-1 {
-			buf.WriteRune(';')
+	l := len(m.errs) - 1
+	for i, err := range m.errs {
+		writeErrGoString(&b, err)
+		if i < l {
+			_, _ = b.WriteString(", ")
 		}
 	}
-	return buf.String()
+
+	_, _ = b.WriteString("}")
+	return b.String()
+}
+
+func (m *multiError) GoString() string {
+	return joinErrGoString("errors.multiError(", m.MultiWrapper, ")")
+}
+
+type flaggerPrinter interface {
+	Printer
+	Flag(c int) bool
+}
+
+func printMultiError(p Printer, msg string, stack *stacktrace.StackTrace, errs []error) {
+	const (
+		fmtPlain   = "\n[%d/%d] %v"
+		fmtDetails = "\n[%d/%d] %+v"
+	)
+
+	format := fmtPlain
+
+	p.Print(msg, ":")
+	if p.(fmt.State).Flag('+') || p.(flaggerPrinter).Flag('+') {
+		format = fmtDetails
+
+		p.Print("\n")
+		printStack(p, stack)
+		p.Print("\n")
+	}
+
+	size := len(errs)
+	for i, err := range errs {
+		p.Printf(format, i+1, size, err)
+	}
 }

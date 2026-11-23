@@ -6,7 +6,10 @@ package errors
 
 import (
 	"fmt"
+	"strings"
+	"testing"
 
+	"github.com/go-pogo/errors/stacktrace"
 	"golang.org/x/xerrors"
 )
 
@@ -18,7 +21,7 @@ type Formatter = xerrors.Formatter
 type Printer = xerrors.Printer
 
 // WithFormatter wraps the error with a [Formatter] that is capable of basic
-// error formatting. It returns the provided error as is if it already is a
+// error formatting. It returns the provided error as is when it already is a
 // [Formatter], or nil when err is nil.
 func WithFormatter(err error) Formatter {
 	if err == nil {
@@ -26,11 +29,14 @@ func WithFormatter(err error) Formatter {
 	}
 
 	//goland:noinspection GoTypeAssertionOnErrors
-	if f, ok := err.(Formatter); ok {
-		return f
+	switch v := err.(type) {
+	case Formatter:
+		return v
+	case MultiWrapper:
+		return &multiError{MultiWrapper: v}
+	default:
+		return &commonError{adapter: &withError{err}}
 	}
-
-	return &embedError{error: err}
 }
 
 // FormatError calls the [FormatError] method of err with a [Printer] configured
@@ -38,18 +44,45 @@ func WithFormatter(err error) Formatter {
 // err if it is not a [Formatter], so it is capable of basic error formatting
 // using [WithFormatter].
 func FormatError(err error, state fmt.State, verb rune) {
-	if err == nil {
+	f := WithFormatter(err)
+	if f == nil {
 		return
 	}
-
-	//goland:noinspection GoTypeAssertionOnErrors
-	f, ok := err.(Formatter)
-	if !ok {
-		f = &embedError{error: err}
-	}
-
 	xerrors.FormatError(f, state, verb)
 }
+
+/*var (
+	_ Formatter      = (*formatter)(nil)
+	_ fmt.GoStringer = (*formatter)(nil)
+)
+
+type formatter struct {
+	Formatter
+	s fmt.State
+}
+
+func (f *formatter) GoString() string {
+	if x, ok := f.Formatter.(fmt.GoStringer); ok {
+		return x.GoString()
+	}
+	return ""
+}
+
+func (f *formatter) FormatError(p xerrors.Printer) error {
+	return f.Formatter.FormatError(&printer{
+		Printer: p,
+		s:       f.s,
+	})
+}
+
+var _ flaggerPrinter = (*printer)(nil)
+
+type printer struct {
+	Printer
+	s fmt.State
+}
+
+func (f *printer) Flag(c int) bool { return f.s.Flag(c) }*/
 
 // PrintError prints the error with the provided [Printer] and formats and
 // prints the error's stack frames.
@@ -58,11 +91,46 @@ func PrintError(p Printer, err error) {
 		return
 	}
 
-	p.Print(err.Error())
-	if !p.Detail() {
+	msg := err.Error()
+	if u := Unwrap(err); u != nil {
+		var found bool
+		msg, found = strings.CutSuffix(msg, u.Error())
+		if found {
+			msg, _ = strings.CutSuffix(msg, ": ")
+		}
+	}
+
+	p.Print(msg)
+	if p.Detail() {
+		printStack(p, stacktrace.Get(err))
+	}
+}
+
+func printStack(p Printer, stack *stacktrace.StackTrace) {
+	if stack == nil {
 		return
 	}
-	if stack := GetStackTrace(err); stack != nil {
-		stack.Format(p)
+
+	if testing.Testing() {
+		p.Printf("%-+v", stack)
+	} else {
+		p.Printf("%+v", stack)
 	}
+}
+
+type msgerErr interface {
+	error
+	msg() Msg
+}
+
+func msgOnly(err error) string {
+	msg := err.Error()
+	if u := Unwrap(err); u != nil {
+		var found bool
+		msg, found = strings.CutSuffix(msg, u.Error())
+		if found {
+			msg, _ = strings.CutSuffix(msg, ": ")
+		}
+	}
+	return msg
 }

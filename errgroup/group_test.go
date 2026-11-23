@@ -12,13 +12,13 @@ import (
 
 	"github.com/go-pogo/errors"
 	"github.com/go-pogo/errors/errlist"
-	"github.com/go-pogo/errors/internal"
+	"github.com/go-pogo/errors/errtest"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestGroup(t *testing.T) {
-	internal.DisableTraceStack()
-	defer internal.EnableTraceStack()
+	errtest.DisableStackTrace()
+	defer errtest.EnableStackTrace()
 
 	someErr := errors.New("some err")
 	canceledCtx, cancel := context.WithCancel(context.Background())
@@ -92,8 +92,8 @@ func TestWaitGroup_ErrorList(t *testing.T) {
 		assert.Exactly(t, 0, wg.ErrorList().Len())
 	})
 	t.Run("error", func(t *testing.T) {
-		internal.DisableTraceStack()
-		defer internal.EnableTraceStack()
+		errtest.DisableStackTrace()
+		defer errtest.EnableStackTrace()
 
 		wantErr := errors.New("some err")
 		wg.Go(func() error {

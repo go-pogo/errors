@@ -8,28 +8,29 @@ import (
 	stderrors "errors"
 	"fmt"
 	"runtime"
+	"strings"
 	"testing"
 
-	"github.com/go-pogo/errors/internal"
+	"github.com/go-pogo/errors/stacktrace"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestFilter(t *testing.T) {
 	t.Run("nil", func(t *testing.T) {
-		have := Filter(nil)
+		have := Clean(nil)
 		assert.Exactly(t, 0, len(have))
 		assert.Exactly(t, 0, cap(have))
 	})
 	t.Run("empty", func(t *testing.T) {
 		have := make([]error, 0)
-		have = Filter(have)
+		have = Clean(have)
 
 		assert.Exactly(t, 0, len(have))
 		assert.Exactly(t, 0, cap(have))
 	})
 	t.Run("with nils", func(t *testing.T) {
 		input := []error{nil, nil}
-		have := Filter(input)
+		have := Clean(input)
 
 		assert.Exactly(t, 0, len(have))
 		assert.Exactly(t, 2, cap(have))
@@ -39,7 +40,7 @@ func TestFilter(t *testing.T) {
 		err2 := New("")
 
 		input := []error{err1, nil, nil, err2, nil}
-		have := Filter(input)
+		have := Clean(input)
 
 		assert.Equal(t, []error{err1, err2}, have)
 		assert.Equal(t, []error{err1, err2, nil, nil, nil}, have[:cap(input)])
@@ -124,10 +125,10 @@ func TestJoin(t *testing.T) {
 	})
 	t.Run("with errors", func(t *testing.T) {
 		err1 := stderrors.New("first error")
-		err2 := Errorf("err with trace")
+		err2 := New("err with trace")
 
 		//goland:noinspection GoTypeAssertionOnErrors
-		multi := Join(err1, err2).(*multiErr)
+		multi := Join(err1, err2).(*MultiError)
 		assert.Exactly(t, []error{err1, err2}, multi.Unwrap())
 	})
 }
@@ -148,7 +149,7 @@ func TestAppend(t *testing.T) {
 		err2 := New("right")
 
 		//goland:noinspection GoTypeAssertionOnErrors
-		multi := Append(err1, err2).(*multiErr)
+		multi := Append(err1, err2).(*MultiError)
 		assert.Exactly(t, []error{err1, err2}, multi.Unwrap())
 	})
 	t.Run("new multi", func(t *testing.T) {
@@ -157,7 +158,7 @@ func TestAppend(t *testing.T) {
 		err3 := New("another")
 
 		//goland:noinspection GoTypeAssertionOnErrors
-		multi := Append(Append(err1, err2), err3).(*multiErr)
+		multi := Append(Append(err1, err2), err3).(*MultiError)
 		assert.Exactly(t, []error{err1, err2, err3}, multi.Unwrap())
 	})
 }
@@ -194,18 +195,19 @@ func TestAppendInto(t *testing.T) {
 			errs[2], // append error 2 to multi error
 		)
 
-		assert.IsType(t, new(multiErr), have)
+		assert.IsType(t, new(MultiError), have)
 
 		//goland:noinspection GoTypeAssertionOnErrors
-		multi := have.(*multiErr)
+		multi := have.(*MultiError)
 		assert.Exactly(t, errs, multi.Unwrap())
 
-		if internal.TraceStack {
-			assert.Equal(t, len(multi.stack.frames), 1)
+		if stacktrace.Enabled() {
+			assert.Equal(t, 1, multi.stack.Len())
 
-			_, file, line, _ := runtime.Caller(0)
 			// line must point to the last AppendInto call a couple of lines above
-			assert.Contains(t, multi.StackTrace().String(), fmt.Sprintf("%s:%d", file, line-15))
+			_, file, line, _ := runtime.Caller(0)
+			want := fmt.Sprintf("%s:%d", file, line-16)
+			assert.True(t, strings.HasSuffix(multi.stack.String(), want))
 		}
 	})
 }

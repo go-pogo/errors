@@ -58,7 +58,7 @@ func ExampleAppend() {
 	fmt.Println(err)
 	// Output:
 	// multiple errors occurred:
-	// [1/2] invalid character 'i' looking for beginning of value;
+	// [1/2] invalid character 'i' looking for beginning of value
 	// [2/2] some error occurred while closing something
 }
 
@@ -71,13 +71,13 @@ func ExampleCatchPanic() {
 		defer CatchPanic(&err)
 
 		err = New("first error")
-		panic("something bad happened")
+		panic(Msg("something bad happened"))
 	}()
 
 	<-done
-	fmt.Println(err)
+	fmt.Println(err.Error())
 	// Output:
 	// multiple errors occurred:
-	// [1/2] first error;
+	// [1/2] first error
 	// [2/2] panic: something bad happened
 }

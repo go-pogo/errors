@@ -29,10 +29,10 @@ multiple errors and custom error types.
 It is inspired by package `golang.org/x/xerrors` and is designed to be a drop-in
 replacement for it, as well as the standard library's `errors` package.
 
-The `errors.New` and `errors.Errorf` functions create errors whose content is a
-text message and whom can trace stack frames. `errors.Wrap` and `errors.Wrapf`
-create errors by wrapping an existing error with a similar error like
-`errors.New` and `errors.Errorf`.
+The `errors.New` function creates an errors whose content is a text message and
+can trace stack frames. `errors.WithStack` and `errors.Wrap` wrap existing 
+errors and return an error with similar functionality as `errors.New`. See
+Differences for an overview of input/output differences per function.
 
 ```sh
 go get github.com/go-pogo/errors
@@ -86,6 +86,19 @@ the "notrace" tag.
 ```sh
 go build -tags=notrace
 ```
+
+## Output differences
+
+|               | StackTracer | Formatter | Unwrap | Unwrap []error |
+|---------------|-------------|-----------|--------|------------|
+| New           | yes         | yes       | nil    | -          |
+| Wrap          | yes         | yes       | cause  | -          |
+| WithStack     | yes         | yes       | owner  | owner      |
+| WithFormatter | -           | yes       | owner  | owner      |
+| Opaque        | -           | yes       | -      | -          |
+
+cause = `Unwrap()` will return the causing error
+owner = either `Unwrap() error` or `Unwrap() []error` is implemented, based on the provided error
 
 ## Catching panics
 A convenient function is available to catch panics and store them as an error.
