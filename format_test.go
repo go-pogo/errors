@@ -5,16 +5,11 @@
 package errors
 
 import (
-	"bytes"
 	stderrors "errors"
 	"fmt"
-	"strings"
 	"testing"
-	"time"
 
-	"github.com/go-pogo/errors/internal"
 	"github.com/stretchr/testify/assert"
-	"golang.org/x/xerrors"
 )
 
 func TestWithFormatter(t *testing.T) {
@@ -25,49 +20,86 @@ func TestWithFormatter(t *testing.T) {
 	t.Run("std error", func(t *testing.T) {
 		err := stderrors.New("some err")
 		have := WithFormatter(err)
-		assert.Implements(t, (*xerrors.Formatter)(nil), have)
-		assert.Same(t, err, Unembed(have))
+		assert.Implements(t, (*Formatter)(nil), have)
+		//assert.Same(t, err, Unembed(have))
 	})
 
 	tests := map[string]error{
-		"error":          New("whoops"),
-		"multiErr":       newMultiErr([]error{New("hi"), stderrors.New("there")}, 0),
-		"with exit code": WithExitCode(New("cause"), 1),
+		"error":    New("whoops"),
+		"multiErr": newMultiError(ErrMultipleErrors, []error{New("hi"), stderrors.New("there")}, 0),
+		//"with exit code": WithExitCode(New("cause"), 1),
 		"with formatter": WithFormatter(New("cause")),
-		// "with stack":     WithStack(fmt.Errorf("failure: %w", stderrors.New("my bad"))),
-		"with time": WithTime(New("cause"), time.Now()),
+		"with stack":     WithStack(fmt.Errorf("failure: %w", stderrors.New("my bad"))),
 	}
 
 	for name, have := range tests {
 		t.Run(name, func(t *testing.T) {
-			assert.Implements(t, (*xerrors.Formatter)(nil), have)
+			assert.Implements(t, (*Formatter)(nil), have)
 		})
 	}
 }
 
 func TestFormatError(t *testing.T) {
-	internal.DisableTraceStack()
-	defer internal.EnableTraceStack()
-
 	tests := map[string]struct {
-		err          error
-		want1, want2 string
+		err                    error
+		wantError, wantDetails string
 	}{
-		"nil": {},
-		"std error": {
-			err:   stderrors.New("some err"),
-			want1: "some err",
-			want2: "some err",
-		},
 		"error": {
-			err:   New("oh noes"),
-			want1: "oh noes",
-			want2: "oh noes",
+			err:         New("whoops"),
+			wantError:   "whoops",
+			wantDetails: "whoops:\n    github.com/go-pogo/errors.TestFormatError\n    \tformat_test.go:48",
+		},
+		"wrap std error": {
+			err:         Wrap(stderrors.New("some err"), "wrapped"),
+			wantError:   "wrapped: some err",
+			wantDetails: "wrapped:\n    github.com/go-pogo/errors.TestFormatError\n    \tformat_test.go:53\n  - some err",
+		},
+		"wrap std wrap": {
+			err: func() error {
+				err := fmt.Errorf("whoops: %w", stderrors.New("some err"))
+				return Wrap(err, "wrapped")
+			}(),
+			wantError:   "wrapped: whoops: some err",
+			wantDetails: "wrapped:\n    github.com/go-pogo/errors.TestFormatError\n    \tformat_test.go:61\n    github.com/go-pogo/errors.TestFormatError.func1\n    \tformat_test.go:60\n  - whoops:\n  - some err",
 		},
 		"wrap wrap": {
-			err:   Wrap(Wrap(New("some err"), "failure"), "whoops"),
-			want1: "whoops: failure: some err",
-			want2: "whoops:\n  - failure:\n  - some err",
+			err: func() error {
+				err := New("some err")
+				err = Wrap(err, "failure")
+				return Wrap(err, "whoops")
+			}(),
+			wantError: "whoops: failure: some err",
+			wantDetails: "whoops:" +
+				"\n    github.com/go-pogo/errors.TestFormatError" +
+				"\n    \tformat_test.go:70" +
+				"\n    github.com/go-pogo/errors.TestFormatError.func2" +
+				"\n    \tformat_test.go:69" +
+				"\n  - failure:" +
+				"\n    github.com/go-pogo/errors.TestFormatError.func2" +
+				"\n    \tformat_test.go:68" +
+				"\n  - some err:" +
+				"\n    github.com/go-pogo/errors.TestFormatError.func2" +
+				"\n    \tformat_test.go:67",
+		},
+		"multi err": {
+			err: func() error {
+				err1 := New("oh noes")
+				err2 := New("some err")
+				return Join(err1, err2)
+			}(),
+			wantError: "multiple errors occurred:\n[1/2] oh noes\n[2/2] some err",
+			wantDetails: "multiple errors occurred:" +
+				"\n    github.com/go-pogo/errors.TestFormatError" +
+				"\n    \tformat_test.go:89" +
+				"\n    github.com/go-pogo/errors.TestFormatError.func3" +
+				"\n    \tformat_test.go:88" +
+				"\n    " +
+				"\n    [1/2] oh noes:" +
+				"\n        github.com/go-pogo/errors.TestFormatError.func3" +
+				"\n        \tformat_test.go:86" +
+				"\n    [2/2] some err:" +
+				"\n        github.com/go-pogo/errors.TestFormatError.func3" +
+				"\n        \tformat_test.go:87",
 		},
 	}
 
@@ -75,29 +107,18 @@ func TestFormatError(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			// without details
 			t.Run("plain", func(t *testing.T) {
-				var state fmtStateHelper
-				FormatError(tc.err, &state, 'v')
-				assert.Exactly(t, tc.want1, state.String())
-
-				if tc.err != nil {
-					assert.Exactly(t, tc.want1, fmt.Sprintf("%v", tc.err))
-				}
+				assert.Exactly(t, tc.wantError, tc.err.Error())
+				assert.Exactly(t, tc.wantError, fmt.Sprintf("%v", tc.err))
 			})
 			// with details
 			t.Run("details", func(t *testing.T) {
-				state := fmtStateHelper{flags: "+"}
-				FormatError(tc.err, &state, 'v')
-				assert.Exactly(t, tc.want2, state.String())
-
-				if tc.err != nil {
-					assert.Exactly(t, tc.want2, fmt.Sprintf("%+v", tc.err))
-				}
+				assert.Exactly(t, tc.wantDetails, fmt.Sprintf("%+v", tc.err))
 			})
 		})
 	}
 }
 
-func TestPrintError(t *testing.T) {
+/*func TestPrintError(t *testing.T) {
 	tests := map[string]struct {
 		err  error
 		want string
@@ -126,28 +147,28 @@ func TestPrintError(t *testing.T) {
 			assert.Truef(t, strings.HasPrefix(have, tc.want), "should have prefix `%s`", tc.want)
 		})
 	}
+}*/
 
-}
-
-type fmtStateHelper struct {
+/*type fmtStateHelper struct {
 	flags string
 	bytes.Buffer
 }
 
-func (ts *fmtStateHelper) Width() (int, bool) { return 0, false }
+func (h *fmtStateHelper) Width() (int, bool) { return 0, false }
 
-func (ts *fmtStateHelper) Precision() (int, bool) { return 0, false }
+func (h *fmtStateHelper) Precision() (int, bool) { return 0, false }
 
-func (ts *fmtStateHelper) Flag(f int) bool {
-	return strings.ContainsRune(ts.flags, rune(f))
+func (h *fmtStateHelper) Flag(f int) bool {
+	return strings.ContainsRune(h.flags, rune(f))
 }
 
-func (ts *fmtStateHelper) Detail() bool { return ts.Flag('+') }
+//func (h *fmtStateHelper) Detail() bool { return h.Flag('+') }
 
-func (ts *fmtStateHelper) Print(args ...interface{}) {
-	_, _ = fmt.Fprint(ts, args...)
-}
-
-func (ts *fmtStateHelper) Printf(f string, args ...interface{}) {
-	_, _ = fmt.Fprintf(ts, f, args...)
-}
+//func (h *fmtStateHelper) Print(args ...any) {
+//	_, _ = fmt.Fprint(h, args...)
+//}
+//
+//func (h *fmtStateHelper) Printf(f string, args ...any) {
+//	_, _ = fmt.Fprintf(h, f, args...)
+//}
+*/

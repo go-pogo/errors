@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/go-pogo/errors"
-	"github.com/go-pogo/errors/internal"
+	"github.com/go-pogo/errors/errtest"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -96,8 +96,8 @@ func TestList_All(t *testing.T) {
 }
 
 func TestList_Join(t *testing.T) {
-	internal.DisableTraceStack()
-	defer internal.EnableTraceStack()
+	errtest.DisableStackTrace()
+	defer errtest.EnableStackTrace()
 
 	errs := []error{
 		errors.New("some err"),
@@ -111,7 +111,7 @@ func TestList_Join(t *testing.T) {
 	}
 
 	//goland:noinspection GoTypeAssertionOnErrors
-	multi := list.Join().(errors.MultiError)
+	multi := list.Join().(errors.MultiWrapper)
 	assert.Exactly(t, []error{errs[0], errs[2]}, multi.Unwrap())
 	assert.Equal(t, errors.Join(errs...), multi)
 }

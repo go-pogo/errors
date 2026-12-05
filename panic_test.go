@@ -6,16 +6,11 @@ package errors
 
 import (
 	stderrors "errors"
-	"fmt"
 	"testing"
 
-	"github.com/go-pogo/errors/internal"
+	"github.com/go-pogo/errors/errtest"
 	"github.com/stretchr/testify/assert"
 )
-
-func panicOnSomething() {
-	panic("panic!")
-}
 
 func TestWrapPanic(t *testing.T) {
 	t.Run("without panic", func(t *testing.T) {
@@ -32,7 +27,7 @@ func TestWrapPanic(t *testing.T) {
 		}()
 
 		defer WrapPanic("wrapped")
-		panicOnSomething()
+		panic("panic!")
 	})
 }
 
@@ -47,7 +42,7 @@ func TestMust(t *testing.T) {
 	})
 
 	t.Run("panic on error", func(t *testing.T) {
-		errStr := "foo error"
+		const errStr = "foo error"
 		defer func() {
 			assert.Contains(t, recover(), errStr)
 		}()
@@ -57,41 +52,113 @@ func TestMust(t *testing.T) {
 }
 
 func TestCatchPanic(t *testing.T) {
-	internal.DisableTraceStack()
-	defer internal.EnableTraceStack()
+	errtest.DisableStackTrace()
+	defer errtest.EnableStackTrace()
 
-	val := struct{ val string }{val: "some value"}
+	t.Run("no panic", func(t *testing.T) {
+		var have error
+		func() {
+			defer CatchPanic(&have)
+		}()
+		assert.Nil(t, have)
+	})
+	t.Run("with panic", func(t *testing.T) {
+		const wantValue = "paniek!!"
+		err := func() (err error) {
+			defer CatchPanic(&err)
+			panic(wantValue)
+		}()
 
-	tests := map[string]struct {
-		panic   interface{}
-		wantMsg string
-	}{
-		"with string": {
-			panic:   "paniek!",
-			wantMsg: "panic: paniek!",
+		var have *PanicError
+		assert.True(t, As(err, &have))
+		assert.Equal(t, ErrPanic, have.Msg)
+		assert.Equal(t, wantValue, have.Value)
+	})
+	t.Run("append PanicError", func(t *testing.T) {
+		have := New("some err")
+		func() {
+			defer CatchPanic(&have)
+			panic("whoops")
+		}()
+
+		assert.Implements(t, (*MultiWrapper)(nil), have)
+		assert.ErrorIs(t, have, &PanicError{Value: "whoops"})
+	})
+}
+
+func panicErrorTests() map[string]adapterTest[*PanicError] {
+	return map[string]adapterTest[*PanicError]{
+		"zero": {
+			subject:      new(PanicError),
+			matchIs:      map[string]error{"default msg": ErrPanic},
+			wantError:    ErrPanic.String(),
+			wantGoString: "errors.PanicError{Value: <nil>}",
 		},
-		"with struct": {
-			panic:   val,
-			wantMsg: fmt.Sprintf("panic: %v", val),
+		"with msg": {
+			subject:      &PanicError{Msg: "paniek!"},
+			matchIs:      map[string]error{"custom msg": Msg("paniek!")},
+			wantError:    "paniek!",
+			wantGoString: `errors.PanicError{Msg: errors.Msg("paniek!"), Value: <nil>}`,
 		},
-		"with stderror": {
-			panic:   stderrors.New("nooo!"),
-			wantMsg: "panic: nooo!",
+		"full": {
+			subject:      &PanicError{Value: "some value"},
+			wantError:    "panic: some value",
+			wantGoString: `errors.PanicError{Value: "some value"}`,
 		},
-		"with error": {
-			panic:   New("panic error"),
-			wantMsg: "panic: panic error",
+		"full custom": {
+			subject:      &PanicError{Msg: "paniek!", Value: Msg("some value")},
+			wantUnwrap:   Msg("some value"),
+			wantError:    "paniek!: some value",
+			wantGoString: `errors.PanicError{Msg: errors.Msg("paniek!"), Value: errors.Msg("some value")}`,
 		},
 	}
-	for name, tc := range tests {
+}
+
+func TestPanicError_Unwrap(t *testing.T) {
+	t.Run("no cause", func(t *testing.T) {
+		assert.Nil(t, new(PanicError).Unwrap())
+	})
+	t.Run("with cause", func(t *testing.T) {
+		want := stderrors.New("some err")
+		assert.Same(t, want, (&PanicError{Value: want}).Unwrap())
+	})
+}
+
+func TestPanicError_Is(t *testing.T) {
+	testAdapterIs(t, panicErrorTests(),
+		func(shouldMatch bool, name string, err *PanicError, target error) {
+			if shouldMatch {
+				t.Run(name, func(t *testing.T) {
+					assert.ErrorIs(t, err, target)
+				})
+			} else {
+				t.Run(name, func(t *testing.T) {
+					assert.NotErrorIs(t, err, target)
+				})
+			}
+		})
+}
+
+func TestPanicError_As(t *testing.T) {
+	want := &PanicError{Value: &FatalError{}}
+	var have *PanicError
+
+	assert.ErrorAs(t, want, &have)
+	assert.Same(t, want, have)
+}
+
+func TestPanicError_Error(t *testing.T) {
+	for name, tc := range panicErrorTests() {
 		t.Run(name, func(t *testing.T) {
-			var have error
-			defer func() {
-				assert.Equal(t, newCommonErr(&panicError{tc.panic}, false, 1), have)
-				assert.Equal(t, tc.wantMsg, have.Error())
-			}()
-			defer CatchPanic(&have)
-			panic(tc.panic)
+			assert.Equal(t, tc.wantError, tc.subject.Error())
+		})
+	}
+}
+
+func TestPanicError_GoString(t *testing.T) {
+	for name, tc := range panicErrorTests() {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.wantGoString, tc.subject.GoString())
 		})
 	}
 }

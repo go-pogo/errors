@@ -2,10 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build notrace
-// +build notrace
-
-package errors
+package stacktrace
 
 import (
 	stderrors "errors"
@@ -14,15 +11,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestGetStackTrace(t *testing.T) {
+func TestGet(t *testing.T) {
 	tests := map[string]error{
 		"with nil":       nil,
 		"with std error": stderrors.New(""),
-		"with error":     New(""),
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			assert.Empty(t, GetStackTrace(tc))
+			assert.Nil(t, Get(tc))
 		})
 	}
 }

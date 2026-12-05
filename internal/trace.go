@@ -6,7 +6,19 @@
 
 package internal
 
-var TraceStack = true
+import (
+	"sync/atomic"
+	"testing"
+)
 
-func EnableTraceStack()  { TraceStack = true }
-func DisableTraceStack() { TraceStack = false }
+// stackTraceDisabled indicates whether stack tracing is disabled when
+// running test cases.
+var stackTraceDisabled atomic.Bool
+
+func StackTraceEnabled() bool {
+	return !testing.Testing() || !stackTraceDisabled.Load()
+}
+
+func EnableStackTrace() { stackTraceDisabled.Store(false) }
+
+func DisableStackTrace() { stackTraceDisabled.Store(true) }

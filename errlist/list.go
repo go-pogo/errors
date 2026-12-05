@@ -48,7 +48,7 @@ func (l *List) IsEmpty() bool {
 	return len(l.list) == 0
 }
 
-// All returns a copy of the error slice within [List].
+// All returns a new slice containing the errors within [List].
 func (l *List) All() []error {
 	l.mut.RLock()
 	defer l.mut.RUnlock()
@@ -56,9 +56,7 @@ func (l *List) All() []error {
 		return nil
 	}
 
-	res := make([]error, 0, len(l.list))
-	res = append(res, l.list...)
-	return res
+	return l.list[:]
 }
 
 // Join the collected errors. It uses the same rules and logic as the
@@ -152,9 +150,9 @@ func (l *List) PrependUnique(err error) bool {
 }
 
 func (l *List) isUnique(err error) bool {
-	matchCause := errors.IsCause(err)
-	for _, e := range l.list {
-		if errors.IsCause(e) == matchCause && errors.Is(err, e) {
+	hasCause := errors.Unwrap(err) != nil
+	for _, t := range l.list {
+		if hasCause == (errors.Unwrap(t) != nil) && errors.Is(err, t) {
 			return false
 		}
 	}

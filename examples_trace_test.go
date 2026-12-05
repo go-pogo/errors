@@ -3,7 +3,6 @@
 // license that can be found in the LICENSE file.
 
 //go:build !notrace
-// +build !notrace
 
 package errors
 
@@ -13,6 +12,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/go-pogo/errors/stacktrace"
 )
 
 func ExampleFormatError() {
@@ -26,9 +27,9 @@ func ExampleFormatError() {
 	// Output:
 	// something happened:
 	//     github.com/go-pogo/errors.ExampleFormatError
-	//         /path/to/errors/examples_trace_test.go:23
+	//     	examples_trace_test.go:24
 	//     github.com/go-pogo/errors.ExampleFormatError.func1
-	//         /path/to/errors/examples_trace_test.go:20
+	//     	examples_trace_test.go:21
 }
 
 func ExampleWithStack() {
@@ -46,25 +47,25 @@ func ExampleWithStack() {
 	// Output:
 	// invalid character 'i' looking for beginning of value:
 	//     github.com/go-pogo/errors.ExampleWithStack
-	//         /path/to/errors/examples_trace_test.go:43
+	//     	examples_trace_test.go:44
 	//     github.com/go-pogo/errors.ExampleWithStack.func1
-	//         /path/to/errors/examples_trace_test.go:40
+	//     	examples_trace_test.go:41
 }
 
 // ignoreThisLineUseFmtPackageInActualCode limits the frame trace stack to the
-// last two entries and normalizes the file paths within these frame.
+// last two entries and normalizes the file paths within these frames.
 // It is only used to make sure the above examples stay as close to real code
 // as possible and to keep the output the same on different systems.
 type ignoreThisLineUseFmtPackageInActualCode struct{}
 
 func (fmt *ignoreThisLineUseFmtPackageInActualCode) Printf(format string, err error) {
-	st := GetStackTrace(err)
+	st := stacktrace.Get(err)
 	if st == nil {
 		panic("only use this method when a stack trace is present!")
 	}
 
 	// skip test runtime related stack traces
-	st.Skip = st.Len() - 2
+	st.Skip(st.Len() - 2)
 
 	// get actual path of this file
 	_, f, _, _ := runtime.Caller(0)

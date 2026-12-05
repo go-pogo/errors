@@ -44,10 +44,17 @@ func (g *Group) ErrorList() *errlist.List { return &g.errs }
 
 // Wait blocks until all function calls from the [Group.Go] method have
 // returned, then returns all collected errors as a (multi) error.
-func (g *Group) Wait() error {
+func (g *Group) Wait() (err error) {
 	g.wg.Wait()
 
-	err := g.errs.Join()
+	if l := g.errs.Len(); l == 0 {
+		return nil
+	} else if l == 1 {
+		err = errors.WithStack(g.errs.All()[0])
+	} else {
+		err = errors.NewMultiError("", g.errs.All())
+	}
+
 	if g.cancel != nil {
 		g.cancel(err)
 	}

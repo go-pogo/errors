@@ -6,19 +6,39 @@ package errors
 
 import (
 	"fmt"
+	"log/slog"
+	"strings"
 )
+
+const ErrPanic Msg = "panic"
+
+// PanicOnErr panics when err is not nil.
+func PanicOnErr(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
 
 // WrapPanic wraps a panicking sequence with the given prefix.
 // It then panics again.
 func WrapPanic(prefix string) {
-	if r := recover(); r != nil {
-		panic(fmt.Sprintf("%s: %s", prefix, r))
+	r := recover()
+	if r == nil {
+		return
 	}
+
+	var b strings.Builder
+	b.Grow((len(prefix) + 2) * 2)
+
+	_, _ = b.WriteString(prefix)
+	_, _ = b.WriteString(": ")
+	_, _ = fmt.Fprintf(&b, "%s", r)
+	panic(b.String())
 }
 
 // Must panics when any of the given args is a non-nil error.
 // Its message is the error message of the first encountered error.
-func Must(args ...interface{}) {
+func Must(args ...any) {
 	for _, arg := range args {
 		if err, ok := arg.(error); ok && err != nil {
 			panic(fmt.Sprintf("errors.Must: %+v", err))
@@ -34,34 +54,119 @@ func Must(args ...interface{}) {
 //	defer func(){ CatchPanic(&err }()
 func CatchPanic(dest *error) {
 	if r := recover(); r != nil {
-		AppendInto(dest, newCommonErr(&panicError{v: r}, false, 1))
-		if st := GetStackTrace(*dest); st != nil {
-			st.Skip = 1
-		}
+		AppendInto(dest, WithStack(&PanicError{
+			Msg:   ErrPanic,
+			Value: r,
+		}))
 	}
 }
 
-type panicError struct{ v interface{} }
+var (
+	_ adapter        = (*PanicError)(nil)
+	_ msgerErr       = (*PanicError)(nil)
+	_ Wrapper        = (*PanicError)(nil)
+	_ slog.LogValuer = (*PanicError)(nil)
+)
 
-func (p *panicError) Unwrap() error {
-	if e, ok := p.v.(error); ok {
+type PanicError struct {
+	Msg
+	Value any
+}
+
+func (pe *PanicError) msg() Msg {
+	if pe.Msg == "" {
+		return ErrPanic
+	}
+	return pe.Msg
+}
+
+func (pe *PanicError) Unwrap() error {
+	if e, ok := pe.Value.(error); ok {
 		return e
 	}
 	return nil
 }
 
-func (p *panicError) Error() string {
-	switch v := p.v.(type) {
-	case error:
-		return fmt.Sprintf("panic: %+v", p.v)
-	case string:
-		return "panic: " + v
-	default:
-		return fmt.Sprintf("panic: %v", p.v)
+func (pe *PanicError) Is(target error) bool {
+	if pe.msg().Is(target) {
+		return true
 	}
+
+	//goland:noinspection GoTypeAssertionOnErrors
+	if t, ok := target.(*PanicError); ok {
+		if !pe.msg().Is(t.msg()) {
+			return false
+		}
+		if cause := pe.Unwrap(); cause != nil {
+			return errIs(cause, t.Unwrap())
+		}
+		return pe.Value == t.Value
+	}
+	return false
+}
+
+func (pe *PanicError) As(target any) bool {
+	//goland:noinspection GoTypeAssertionOnErrors
+	if t, ok := target.(**PanicError); ok {
+		*t = pe
+		return true
+	}
+	return false
+}
+
+func (pe *PanicError) LogValue() slog.Value {
+	attrs := make([]slog.Attr, 0, 2)
+	attrs = append(attrs, slog.String("msg", pe.Msg.String()))
+
+	if cause := pe.Unwrap(); cause != nil {
+		attrs = append(attrs, slog.String("cause", cause.Error()))
+	} else {
+		attrs = append(attrs, slog.Any("value", pe.Value))
+	}
+	return slog.GroupValue(attrs...)
+}
+
+func (pe *PanicError) Error() string {
+	if pe.Value == nil {
+		return pe.msg().String()
+	}
+
+	var b strings.Builder
+	_, _ = b.WriteString(pe.msg().String())
+	_, _ = b.WriteString(": ")
+
+	switch v := pe.Value.(type) {
+	case string:
+		_, _ = b.WriteString(v)
+	case error:
+		_, _ = b.WriteString(v.Error())
+	default:
+		_, _ = fmt.Fprintf(&b, "%v", pe.Value)
+	}
+	return b.String()
 }
 
 // GoString prints the error in basic Go syntax.
-func (p *panicError) GoString() string {
-	return fmt.Sprintf("errors.panicError{v: %#v}", p.v)
+func (pe *PanicError) GoString() string {
+	var b strings.Builder
+	_, _ = b.WriteString("errors.PanicError{")
+
+	//goland:noinspection GoDirectComparisonOfErrors
+	if pe.Msg != "" && pe.Msg != ErrPanic {
+		_, _ = b.WriteString("Msg: ")
+		_, _ = b.WriteString(pe.msg().GoString())
+		_, _ = b.WriteString(", ")
+	}
+
+	_, _ = b.WriteString("Value: ")
+	switch v := pe.Value.(type) {
+	case string:
+		_, _ = b.WriteString(`"`)
+		_, _ = b.WriteString(v)
+		_, _ = b.WriteString(`"}`)
+	default:
+		_, _ = fmt.Fprintf(&b, "%#v}", pe.Value)
+	}
+
+	return b.String()
 }
