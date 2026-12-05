@@ -161,12 +161,6 @@ func (ce *commonError) FormatError(p Printer) error {
 			printStack(p, ce.stack)
 		}
 
-	case Msg:
-		p.Print(a.String())
-		if p.Detail() {
-			printStack(p, ce.stack)
-		}
-
 	default:
 		PrintError(p, ce)
 	}
