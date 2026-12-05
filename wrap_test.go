@@ -5,30 +5,29 @@
 package errors
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/go-pogo/errors/errtest"
 	"github.com/stretchr/testify/assert"
 )
 
-func wrapTests() map[string]adapterTest[*withCause] {
-	return map[string]adapterTest[*withCause]{
-		"full": {
-			subject: &withCause{"some cause", Msg("some msg")},
-			matchIs: map[string]error{
-				"msg":  Msg("some msg"),
-				"wrap": Wrap(Msg("some cause"), "some msg"),
-			},
-			wantError: "some msg: some cause",
-			wantGoString: fmt.Sprintf(
-				`errors.withCause(Msg: %s, cause: %s)`,
-				Msg("some msg").GoString(),
-				Msg("some cause").GoString(),
-			),
-		},
-	}
-}
+//func wrapTests() map[string]adapterTest[*withCause] {
+//	return map[string]adapterTest[*withCause]{
+//		"full": {
+//			subject: &withCause{"some cause", Msg("some msg")},
+//			matchIs: map[string]error{
+//				"msg":  Msg("some msg"),
+//				"wrap": Wrap(Msg("some cause"), "some msg"),
+//			},
+//			wantError: "some msg: some cause",
+//			wantGoString: fmt.Sprintf(
+//				`errors.withCause(Msg: %s, cause: %s)`,
+//				Msg("some msg").GoString(),
+//				Msg("some cause").GoString(),
+//			),
+//		},
+//	}
+//}
 
 func TestWrap(t *testing.T) {
 	errtest.DisableStackTrace()
