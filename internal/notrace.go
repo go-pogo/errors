@@ -10,3 +10,5 @@ func EnableStackTrace()  {}
 func DisableStackTrace() {}
 
 func StackTraceEnabled() bool { return false }
+
+func NoTraceEnabled() bool { return true }

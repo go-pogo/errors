@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	panicEnableStackTrace  = "errtest: EnableStackTrace may only be called during tests"
-	panicDisableStackTrace = "errtest: DisableStackTrace may only be called during tests"
+	panicEnableStackTrace  = "errtest: EnableStackTrace may only be called in a test"
+	panicDisableStackTrace = "errtest: DisableStackTrace may only be called in a test"
 )
 
 // EnableStackTrace (re-)enables capturing stack traces when the program is

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/go-pogo/errors/internal"
 	"github.com/go-pogo/errors/stacktrace"
 	"golang.org/x/xerrors"
 )
@@ -25,7 +26,7 @@ type MultiWrapper interface {
 
 // UnwrapMulti is the [Unwrap] version for errors which implement
 // [MultiWrapper]. It returns the result of calling the Unwrap method on err,
-// if err's type contains an Unwrap method in the form of "Unwrap() []error".
+// if errs type contains an Unwrap method in the form of "Unwrap() []error".
 // Otherwise, UnwrapMulti returns nil.
 func UnwrapMulti(err error) []error {
 	//goland:noinspection GoTypeAssertionOnErrors
@@ -89,7 +90,7 @@ func Append(left, right error) error {
 		return m
 	}
 
-	return newMultiError(ErrMultipleErrors, []error{left, right}, 1)
+	return newMultiError(ErrMultipleErrors, []error{left, right}, 2)
 }
 
 const (
@@ -300,7 +301,7 @@ func printMultiError(p Printer, msg string, stack *stacktrace.StackTrace, errs [
 	format := fmtPlain
 
 	p.Print(msg, ":")
-	if p.(fmt.State).Flag('+') || p.(flaggerPrinter).Flag('+') {
+	if !internal.NoTraceEnabled() && (p.(fmt.State).Flag('+') || p.(flaggerPrinter).Flag('+')) {
 		format = fmtDetails
 
 		p.Print("\n")

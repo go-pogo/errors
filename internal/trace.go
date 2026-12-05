@@ -22,3 +22,5 @@ func StackTraceEnabled() bool {
 func EnableStackTrace() { stackTraceDisabled.Store(false) }
 
 func DisableStackTrace() { stackTraceDisabled.Store(true) }
+
+func NoTraceEnabled() bool { return false }

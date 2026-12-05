@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/go-pogo/errors/internal"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -41,18 +42,20 @@ func TestWithFormatter(t *testing.T) {
 
 func TestFormatError(t *testing.T) {
 	tests := map[string]struct {
-		err                    error
-		wantError, wantDetails string
+		err                                 error
+		wantError, wantDetails, wantNoTrace string
 	}{
 		"error": {
 			err:         New("whoops"),
 			wantError:   "whoops",
-			wantDetails: "whoops:\n    github.com/go-pogo/errors.TestFormatError\n    \tformat_test.go:48",
+			wantDetails: "whoops:\n    github.com/go-pogo/errors.TestFormatError\n    \tformat_test.go:49",
+			wantNoTrace: "whoops",
 		},
 		"wrap std error": {
 			err:         Wrap(stderrors.New("some err"), "wrapped"),
 			wantError:   "wrapped: some err",
-			wantDetails: "wrapped:\n    github.com/go-pogo/errors.TestFormatError\n    \tformat_test.go:53\n  - some err",
+			wantDetails: "wrapped:\n    github.com/go-pogo/errors.TestFormatError\n    \tformat_test.go:55\n  - some err",
+			wantNoTrace: "wrapped:\n  - some err",
 		},
 		"wrap std wrap": {
 			err: func() error {
@@ -60,7 +63,8 @@ func TestFormatError(t *testing.T) {
 				return Wrap(err, "wrapped")
 			}(),
 			wantError:   "wrapped: whoops: some err",
-			wantDetails: "wrapped:\n    github.com/go-pogo/errors.TestFormatError\n    \tformat_test.go:61\n    github.com/go-pogo/errors.TestFormatError.func1\n    \tformat_test.go:60\n  - whoops:\n  - some err",
+			wantDetails: "wrapped:\n    github.com/go-pogo/errors.TestFormatError\n    \tformat_test.go:64\n    github.com/go-pogo/errors.TestFormatError.func1\n    \tformat_test.go:63\n  - whoops:\n  - some err",
+			wantNoTrace: "wrapped:\n  - whoops:\n  - some err",
 		},
 		"wrap wrap": {
 			err: func() error {
@@ -71,15 +75,16 @@ func TestFormatError(t *testing.T) {
 			wantError: "whoops: failure: some err",
 			wantDetails: "whoops:" +
 				"\n    github.com/go-pogo/errors.TestFormatError" +
-				"\n    \tformat_test.go:70" +
+				"\n    \tformat_test.go:74" +
 				"\n    github.com/go-pogo/errors.TestFormatError.func2" +
-				"\n    \tformat_test.go:69" +
+				"\n    \tformat_test.go:73" +
 				"\n  - failure:" +
 				"\n    github.com/go-pogo/errors.TestFormatError.func2" +
-				"\n    \tformat_test.go:68" +
+				"\n    \tformat_test.go:72" +
 				"\n  - some err:" +
 				"\n    github.com/go-pogo/errors.TestFormatError.func2" +
-				"\n    \tformat_test.go:67",
+				"\n    \tformat_test.go:71",
+			wantNoTrace: "whoops:\n  - failure:\n  - some err",
 		},
 		"multi err": {
 			err: func() error {
@@ -90,16 +95,17 @@ func TestFormatError(t *testing.T) {
 			wantError: "multiple errors occurred:\n[1/2] oh noes\n[2/2] some err",
 			wantDetails: "multiple errors occurred:" +
 				"\n    github.com/go-pogo/errors.TestFormatError" +
-				"\n    \tformat_test.go:89" +
+				"\n    \tformat_test.go:94" +
 				"\n    github.com/go-pogo/errors.TestFormatError.func3" +
-				"\n    \tformat_test.go:88" +
+				"\n    \tformat_test.go:93" +
 				"\n    " +
 				"\n    [1/2] oh noes:" +
 				"\n        github.com/go-pogo/errors.TestFormatError.func3" +
-				"\n        \tformat_test.go:86" +
+				"\n        \tformat_test.go:91" +
 				"\n    [2/2] some err:" +
 				"\n        github.com/go-pogo/errors.TestFormatError.func3" +
-				"\n        \tformat_test.go:87",
+				"\n        \tformat_test.go:92",
+			wantNoTrace: "multiple errors occurred:\n    [1/2] oh noes\n    [2/2] some err",
 		},
 	}
 
@@ -110,9 +116,14 @@ func TestFormatError(t *testing.T) {
 				assert.Exactly(t, tc.wantError, tc.err.Error())
 				assert.Exactly(t, tc.wantError, fmt.Sprintf("%v", tc.err))
 			})
-			// with details
+			// with (notrace) details
 			t.Run("details", func(t *testing.T) {
-				assert.Exactly(t, tc.wantDetails, fmt.Sprintf("%+v", tc.err))
+				have := fmt.Sprintf("%+v", tc.err)
+				if internal.NoTraceEnabled() {
+					assert.Exactly(t, tc.wantNoTrace, have)
+				} else {
+					assert.Exactly(t, tc.wantDetails, have)
+				}
 			})
 		})
 	}
