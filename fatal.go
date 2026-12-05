@@ -137,7 +137,7 @@ func (fe *FatalError) As(target any) bool {
 
 func (fe *FatalError) LogValue() slog.Value {
 	attrs := make([]slog.Attr, 0, 3)
-	attrs = append(attrs, slog.String("msg", fe.Msg.String()))
+	attrs = append(attrs, slog.String("msg", fe.msg().String()))
 
 	if fe.Cause != nil {
 		attrs = append(attrs, slog.String("cause", fe.Cause.Error()))

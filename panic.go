@@ -116,7 +116,7 @@ func (pe *PanicError) As(target any) bool {
 
 func (pe *PanicError) LogValue() slog.Value {
 	attrs := make([]slog.Attr, 0, 2)
-	attrs = append(attrs, slog.String("msg", pe.Msg.String()))
+	attrs = append(attrs, slog.String("msg", pe.msg().String()))
 
 	if cause := pe.Unwrap(); cause != nil {
 		attrs = append(attrs, slog.String("cause", cause.Error()))
