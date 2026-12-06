@@ -2,7 +2,6 @@ errors
 ======
 [![Latest release][latest-release-img]][latest-release-url]
 [![Build status][build-status-img]][build-status-url]
-[![Go Report Card][report-img]][report-url]
 [![Documentation][doc-img]][doc-url]
 
 [latest-release-img]: https://img.shields.io/github/release/go-pogo/errors.svg?label=latest
@@ -12,10 +11,6 @@ errors
 [build-status-img]: https://github.com/go-pogo/errors/actions/workflows/test.yml/badge.svg
 
 [build-status-url]: https://github.com/go-pogo/errors/actions/workflows/test.yml
-
-[report-img]: https://goreportcard.com/badge/github.com/go-pogo/errors
-
-[report-url]: https://goreportcard.com/report/github.com/go-pogo/errors
 
 [doc-img]: https://godoc.org/github.com/go-pogo/errors?status.svg
 
@@ -29,7 +24,7 @@ multiple errors and custom error types.
 It is inspired by package `golang.org/x/xerrors` and is designed to be a drop-in
 replacement for it, as well as the standard library's `errors` package.
 
-The `errors.New` function creates an errors whose content is a text message and
+The `errors.New` function creates an error whose content is a text message and
 can trace stack frames. `errors.WithStack` and `errors.Wrap` wrap existing 
 errors and return an error with similar functionality as `errors.New`. See
 Differences for an overview of input/output differences per function.
@@ -109,7 +104,7 @@ defer errors.CatchPanic(&err)
 ```
 
 ## Backwards compatibility
-`Unwrap`, `Is` and `As` are backwards compatible with the standard library's 
+`Unwrap`, `Is`, `As` and `AsType` are backwards compatible with the standard library's 
 `errors` package and act the same.
 
 ## Documentation
