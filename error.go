@@ -180,15 +180,15 @@ func (we *withError) Unwrap() error { return Unwrap(we.error) }
 
 func (we *withError) Is(target error) bool { return errIs(we.error, target) }
 
-// forward the call to Is when err implements the isserErr interface
+// errIs is a shallow variant of errors.Is.
 func errIs(err, target error) bool {
-	//goland:noinspection GoTypeAssertionOnErrors
-	if x, ok := err.(isserErr); ok && x.Is(target) {
+	//goland:noinspection GoDirectComparisonOfErrors
+	if target != nil && reflect.TypeOf(target).Comparable() && err == target {
 		return true
 	}
 
-	//goland:noinspection GoDirectComparisonOfErrors
-	if target != nil && reflect.TypeOf(target).Comparable() && err == target {
+	//goland:noinspection GoTypeAssertionOnErrors
+	if x, ok := err.(isserErr); ok && x.Is(target) {
 		return true
 	}
 	return false
@@ -196,8 +196,15 @@ func errIs(err, target error) bool {
 
 func (we *withError) As(target any) bool { return errAs(we.error, target) }
 
-// forward the call to As when err implements the asserErr interface
+// errAs is a shallow variant of errors.As.
 func errAs(err error, target any) bool {
+	if t := reflect.TypeOf(target); t.Kind() == reflect.Pointer {
+		if reflect.TypeOf(err).AssignableTo(t.Elem()) {
+			reflect.ValueOf(target).Elem().Set(reflect.ValueOf(err))
+			return true
+		}
+	}
+
 	//goland:noinspection GoTypeAssertionOnErrors
 	if x, ok := err.(asserErr); ok {
 		return x.As(target)
