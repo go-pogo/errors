@@ -24,13 +24,9 @@ them as constants using errors.Msg.
 
 # Formatting
 
-Wrap an existing error with errors.WithFormatter to upgrade the error to
-include basic formatting.
 Formatting is done using xerrors.FormatError and thus the same verbs are
 supported. Any error created with this package implements the fmt.Formatter
 and xerrors.Formatter interfaces.
-
-	fmt.Printf("%+v", errors.WithFormatter(err))
 
 # Stack tracing
 
@@ -65,7 +61,7 @@ A convenient function is available to catch panics and store them as an error.
 
 # Backwards compatibility
 
-Unwrap, Is, As are backwards compatible with the standard library's errors
+Unwrap, Is, As and AsType are backwards compatible with the standard library's errors
 package and act the same.
 */
 package errors

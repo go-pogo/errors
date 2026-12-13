@@ -165,7 +165,7 @@ func (ce *commonError) FormatError(p Printer) error {
 		PrintError(p, ce)
 	}
 
-	return WithFormatter(ce.Unwrap())
+	return asFormatter(ce.Unwrap())
 }
 
 func (ce *commonError) GoString() string {

@@ -46,15 +46,9 @@ const ErrSomethingWentWrong errors.Msg = "something went wrong"
 ```
 
 ## Formatting
-Wrap an existing error with `errors.WithFormatter` to upgrade the error to
-include basic formatting.
 Formatting is done using `xerrors.FormatError` and thus the same verbs are
 supported. Any error created with this package implements the `fmt.Formatter`
 and `xerrors.Formatter` interfaces.
-
-```go
-fmt.Printf("%+v", errors.WithFormatter(err))
-```
 
 ## Stack tracing
 Every error can track stack trace information. Just wrap it with
@@ -89,7 +83,6 @@ go build -tags=notrace
 | New           | yes         | yes       | nil    | -          |
 | Wrap          | yes         | yes       | cause  | -          |
 | WithStack     | yes         | yes       | owner  | owner      |
-| WithFormatter | -           | yes       | owner  | owner      |
 | Opaque        | -           | yes       | -      | -          |
 
 cause = `Unwrap()` will return the causing error

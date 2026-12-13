@@ -20,10 +20,19 @@ type Formatter = xerrors.Formatter
 // A Printer prints a formatted error. It is an alias of [xerrors.Printer].
 type Printer = xerrors.Printer
 
-// WithFormatter wraps the error with a [Formatter] that is capable of basic
-// error formatting. It returns the provided error as is when it already is a
-// [Formatter], or nil when err is nil.
-func WithFormatter(err error) Formatter {
+// FormatError calls the [FormatError] method of err with a [Printer] configured
+// according to state and verb, and writes the result to state. It will wrap
+// err if it is not a [Formatter], so it is capable of basic error formatting
+// using [asFormatter].
+func FormatError(err error, state fmt.State, verb rune) {
+	if err == nil {
+		return
+	}
+
+	xerrors.FormatError(asFormatter(err), state, verb)
+}
+
+func asFormatter(err error) Formatter {
 	if err == nil {
 		return nil
 	}
@@ -38,51 +47,6 @@ func WithFormatter(err error) Formatter {
 		return &commonError{adapter: &withError{err}}
 	}
 }
-
-// FormatError calls the [FormatError] method of err with a [Printer] configured
-// according to state and verb, and writes the result to state. It will wrap
-// err if it is not a [Formatter], so it is capable of basic error formatting
-// using [WithFormatter].
-func FormatError(err error, state fmt.State, verb rune) {
-	f := WithFormatter(err)
-	if f == nil {
-		return
-	}
-	xerrors.FormatError(f, state, verb)
-}
-
-/*var (
-	_ Formatter      = (*formatter)(nil)
-	_ fmt.GoStringer = (*formatter)(nil)
-)
-
-type formatter struct {
-	Formatter
-	s fmt.State
-}
-
-func (f *formatter) GoString() string {
-	if x, ok := f.Formatter.(fmt.GoStringer); ok {
-		return x.GoString()
-	}
-	return ""
-}
-
-func (f *formatter) FormatError(p xerrors.Printer) error {
-	return f.Formatter.FormatError(&printer{
-		Printer: p,
-		s:       f.s,
-	})
-}
-
-var _ flaggerPrinter = (*printer)(nil)
-
-type printer struct {
-	Printer
-	s fmt.State
-}
-
-func (f *printer) Flag(c int) bool { return f.s.Flag(c) }*/
 
 // PrintError prints the error with the provided [Printer] and formats and
 // prints the error's stack frames.
