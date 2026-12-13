@@ -34,6 +34,11 @@ func TestWithStack(t *testing.T) {
 		have := WithStack(err)
 		assert.Same(t, err, have)
 	})
+	t.Run("with Msg", func(t *testing.T) {
+		assert.PanicsWithValue(t, panicWithStackUseNew, func() {
+			_ = WithStack(Msg("something"))
+		})
+	})
 }
 
 func TestGetStackTrace(t *testing.T) {

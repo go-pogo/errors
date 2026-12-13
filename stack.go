@@ -8,11 +8,13 @@ import (
 	"github.com/go-pogo/errors/stacktrace"
 )
 
-// StackTracer is an alias of [stacktrace.StackTrace].
+// StackTracer is an error which implements [stacktrace.StackTracer].
 type StackTracer interface {
 	error
 	stacktrace.StackTracer
 }
+
+const panicWithStackUseNew = "errors.WithStack: use errors.New instead"
 
 // WithStack gets a stack trace at the point WithStack was called and adds it
 // to the error. If err is nil, WithStack returns nil.
@@ -22,52 +24,29 @@ func WithStack(err error) StackTracer {
 	}
 
 	//goland:noinspection GoTypeAssertionOnErrors
-	if st, ok := err.(StackTracer); ok {
-		if !stacktrace.Enabled() || st.StackTrace() != nil {
-			return st
-		}
+	switch x := err.(type) {
+	case Msg:
+		panic(panicWithStackUseNew)
 
-		// add stack to errors which were created without
-		switch v := st.(type) {
-		case *multiError:
-			if v.stack == nil {
-				v.stack = stacktrace.Callers(1)
-				skipFrames(v.stack.Len(), v.Unwrap()...)
-			}
-		case *commonError:
-			if v.stack == nil {
-				v.stack = stacktrace.Callers(1)
-				skipFrames(v.stack.Len(), v.Unwrap())
-			}
+	case StackTracer:
+		return x
 
-			//default:
-			// todo: wrap when stacktracer returns nil?
-			//st.StackTrace() == nil
-		}
-		return st
-	}
-
-	//goland:noinspection GoTypeAssertionOnErrors
-	if mw, ok := err.(MultiWrapper); ok {
+	case MultiWrapper:
 		me := &multiError{
-			MultiWrapper: mw,
+			MultiWrapper: x,
 		}
 		if stacktrace.Enabled() {
 			me.stack = stacktrace.Callers(1)
-			skipFrames(me.stack.Len(), mw.Unwrap()...)
+			skipFrames(me.stack.Len(), x.Unwrap()...)
 		}
 		return me
-	}
 
-	var a adapter
-	//goland:noinspection GoTypeAssertionOnErrors
-	if x, ok := err.(adapter); ok {
-		a = x // no need to wrap the adapter with a forwarding adapter
-	} else {
-		a = &withError{err}
-	}
+	case adapter:
+		return newCommonError(1, true, x)
 
-	return newCommonError(1, true, a)
+	default:
+		return newCommonError(1, true, &withError{err})
+	}
 }
 
 func skipFrames(skip int, errs ...error) {
