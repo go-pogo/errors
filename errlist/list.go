@@ -5,6 +5,8 @@
 package errlist
 
 import (
+	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/go-pogo/errors"
@@ -166,4 +168,21 @@ func prepend(errs []error, err error) []error {
 		errs[0] = err
 	}
 	return errs
+}
+
+// GoString prints the error in basic Go syntax.
+func (l *List) GoString() string {
+	var b strings.Builder
+	_, _ = b.WriteString("errlist.List{")
+
+	j := len(l.list) - 1
+	for i, err := range l.list {
+		_, _ = fmt.Fprintf(&b, "%#v", err)
+		if i < j {
+			_, _ = b.WriteString(", ")
+		}
+	}
+
+	_, _ = b.WriteString("}")
+	return b.String()
 }
