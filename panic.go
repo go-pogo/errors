@@ -153,20 +153,9 @@ func (pe *PanicError) GoString() string {
 
 	//goland:noinspection GoDirectComparisonOfErrors
 	if pe.Msg != "" && pe.Msg != ErrPanic {
-		_, _ = b.WriteString("Msg: ")
-		_, _ = b.WriteString(pe.msg().GoString())
-		_, _ = b.WriteString(", ")
+		_, _ = fmt.Fprintf(&b, "Msg: %#v, ", pe.Msg)
 	}
 
-	_, _ = b.WriteString("Value: ")
-	switch v := pe.Value.(type) {
-	case string:
-		_, _ = b.WriteString(`"`)
-		_, _ = b.WriteString(v)
-		_, _ = b.WriteString(`"}`)
-	default:
-		_, _ = fmt.Fprintf(&b, "%#v}", pe.Value)
-	}
-
+	_, _ = fmt.Fprintf(&b, "Value: %#v}", pe.Value)
 	return b.String()
 }

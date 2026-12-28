@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime"
-	"strings"
 	"sync"
 	"testing"
 
@@ -137,9 +136,7 @@ func (st *StackTrace) String() string {
 		return ""
 	}
 
-	var b strings.Builder
-	_, _ = fmt.Fprintf(&b, "%+s", st)
-	return b.String()
+	return fmt.Sprintf("%+s", st)
 }
 
 type stack []uintptr

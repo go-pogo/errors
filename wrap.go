@@ -5,6 +5,7 @@
 package errors
 
 import (
+	"fmt"
 	"strings"
 
 	"golang.org/x/xerrors"
@@ -66,15 +67,18 @@ func (wc *withCause) Is(target error) bool {
 }
 
 func (wc *withCause) Error() string {
-	return joinStr(string(wc.Msg), ": ", wc.cause.Error())
+	var b strings.Builder
+	_, _ = b.WriteString(wc.Msg.String())
+	_, _ = b.WriteString(": ")
+	_, _ = b.WriteString(wc.cause.Error())
+	return b.String()
 }
 
+// GoString prints the error in basic Go syntax.
 func (wc *withCause) GoString() string {
-	var b strings.Builder
-	_, _ = b.WriteString("errors.withCause{Msg: ")
-	_, _ = b.WriteString(wc.Msg.GoString())
-	_, _ = b.WriteString(", cause: ")
-	writeErrGoString(&b, wc.cause)
-	_, _ = b.WriteString("}")
-	return b.String()
+	return fmt.Sprintf(
+		"errors.withCause{Msg: %#v, cause: %#v}",
+		wc.Msg,
+		wc.cause,
+	)
 }

@@ -5,6 +5,7 @@
 package errors
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"strconv"
@@ -31,8 +32,6 @@ func FatalOnErr(err error) {
 		ErrFatal.String(),
 		slog.Any("error", err),
 	)
-
-	//_, _ = fmt.Fprintf(os.Stderr, "\n%s: %+v\n", ErrFatal, err)
 	os.Exit(GetExitCodeOr(err, 1))
 }
 
@@ -168,21 +167,16 @@ func (fe *FatalError) Error() string {
 	return b.String()
 }
 
+// GoString prints the error in basic Go syntax.
 func (fe *FatalError) GoString() string {
 	var b strings.Builder
 	_, _ = b.WriteString("errors.FatalError{")
 
 	//goland:noinspection GoDirectComparisonOfErrors
 	if fe.Msg != "" && fe.Msg != ErrFatal {
-		_, _ = b.WriteString("Msg: ")
-		_, _ = b.WriteString(fe.msg().GoString())
-		_, _ = b.WriteString(", ")
+		_, _ = fmt.Fprintf(&b, "Msg: %#v, ", fe.Msg)
 	}
 
-	_, _ = b.WriteString("Code: ")
-	_, _ = b.WriteString(strconv.Itoa(fe.Code))
-	_, _ = b.WriteString(", Cause: ")
-	writeErrGoString(&b, fe.Cause)
-	_, _ = b.WriteString("}")
+	_, _ = fmt.Fprintf(&b, "Code: %d, Cause: %#v}", fe.Code, fe.Cause)
 	return b.String()
 }

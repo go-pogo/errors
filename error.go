@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"reflect"
-	"strings"
 
 	"github.com/go-pogo/errors/stacktrace"
 	"golang.org/x/xerrors"
@@ -64,7 +63,7 @@ func (m Msg) Error() string { return string(m) }
 
 // GoString prints the error in basic Go syntax.
 func (m Msg) GoString() string {
-	return joinStr(`errors.Msg("`, string(m), `")`)
+	return fmt.Sprintf(`errors.Msg("%s")`, m.String())
 }
 
 // New creates a new error which implements the [StackTracer] and [Formatter]
@@ -168,8 +167,9 @@ func (ce *commonError) FormatError(p Printer) error {
 	return asFormatter(ce.Unwrap())
 }
 
+// GoString prints the error in basic Go syntax.
 func (ce *commonError) GoString() string {
-	return joinStr(`errors.commonError(`, ce.adapter.GoString(), `)`)
+	return fmt.Sprintf("errors.commonError(%#v)", ce.adapter)
 }
 
 // withError forwards calls to Unwrap, Is, As to the underlying error making it
@@ -212,41 +212,7 @@ func errAs(err error, target any) bool {
 	return false
 }
 
+// GoString prints the error in basic Go syntax.
 func (we *withError) GoString() string {
-	return joinErrGoString(`errors.withError("`, we.error, `")`)
-}
-
-func joinStr(s1, s2, s3 string) string {
-	var b strings.Builder
-	b.Grow(len(s1) + len(s2) + len(s3))
-
-	_, _ = b.WriteString(s1)
-	_, _ = b.WriteString(s2)
-	_, _ = b.WriteString(s3)
-	return b.String()
-}
-
-func joinErrGoString(s1 string, err error, s3 string) string {
-	var b strings.Builder
-	b.Grow(len(s1) + len(s3))
-
-	_, _ = b.WriteString(s1)
-	writeErrGoString(&b, err)
-	_, _ = b.WriteString(s3)
-	return b.String()
-}
-
-func writeErrGoString(w io.StringWriter, err error) {
-	if err == nil {
-		_, _ = w.WriteString("<nil>")
-		return
-	}
-	if x, ok := err.(fmt.GoStringer); ok {
-		_, _ = w.WriteString(x.GoString())
-		return
-	}
-
-	_, _ = w.WriteString(`"`)
-	_, _ = w.WriteString(err.Error())
-	_, _ = w.WriteString(`"`)
+	return fmt.Sprintf("errors.withError(%#v)", we.error)
 }

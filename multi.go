@@ -266,25 +266,26 @@ func (m *MultiError) GoString() string {
 
 	//goland:noinspection GoDirectComparisonOfErrors
 	if m.Msg != "" && m.Msg != ErrMultipleErrors {
-		_, _ = b.WriteString("Msg: ")
-		_, _ = b.WriteString(m.Msg.GoString())
-		_, _ = b.WriteString(", errs: ")
+		_, _ = fmt.Fprintf(&b, "Msg: %#v, errs: [", m.Msg)
+	} else {
+		_, _ = b.WriteString("[")
 	}
 
 	l := len(m.errs) - 1
 	for i, err := range m.errs {
-		writeErrGoString(&b, err)
+		_, _ = fmt.Fprintf(&b, "%#v", err)
 		if i < l {
 			_, _ = b.WriteString(", ")
 		}
 	}
 
-	_, _ = b.WriteString("}")
+	_, _ = b.WriteString("]}")
 	return b.String()
 }
 
+// GoString prints the error in basic Go syntax.
 func (m *multiError) GoString() string {
-	return joinErrGoString("errors.multiError(", m.MultiWrapper, ")")
+	return fmt.Sprintf("errors.multiError(%#v)", m.MultiWrapper)
 }
 
 type flaggerPrinter interface {

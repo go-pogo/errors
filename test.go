@@ -41,7 +41,7 @@ func testAdapterIs[T adapter](t *testing.T,
 				sep = "!="
 			}
 
-			fn(match, joinStr(name1, sep, name2), tc1.subject, tc2.subject)
+			fn(match, name1+sep+name2, tc1.subject, tc2.subject)
 		}
 	}
 }
