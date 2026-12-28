@@ -68,7 +68,7 @@ func (wc *withCause) Is(target error) bool {
 
 func (wc *withCause) Error() string {
 	var b strings.Builder
-	_, _ = b.WriteString(wc.Msg.String())
+	_, _ = b.WriteString(wc.String())
 	_, _ = b.WriteString(": ")
 	_, _ = b.WriteString(wc.cause.Error())
 	return b.String()
