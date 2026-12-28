@@ -264,11 +264,11 @@ func (m *MultiError) GoString() string {
 	var b strings.Builder
 	_, _ = b.WriteString("errors.MultiError{")
 
+	var needsCloseBrace bool
 	//goland:noinspection GoDirectComparisonOfErrors
 	if m.Msg != "" && m.Msg != ErrMultipleErrors {
-		_, _ = fmt.Fprintf(&b, "Msg: %#v, errs: [", m.Msg)
-	} else {
-		_, _ = b.WriteString("[")
+		_, _ = fmt.Fprintf(&b, "Msg: %#v, errs: {", m.Msg)
+		needsCloseBrace = true
 	}
 
 	l := len(m.errs) - 1
@@ -278,8 +278,11 @@ func (m *MultiError) GoString() string {
 			_, _ = b.WriteString(", ")
 		}
 	}
+	if needsCloseBrace {
+		_, _ = b.WriteString("}")
+	}
 
-	_, _ = b.WriteString("]}")
+	_, _ = b.WriteString("}")
 	return b.String()
 }
 
